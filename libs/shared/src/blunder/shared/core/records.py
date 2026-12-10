@@ -47,8 +47,6 @@ class GameRecord(RecordBase, GameBase):
             yield left[ply % 2]
             left[ply % 2] += self.control.increment - (move.time or 0)
 
-        yield left[len(self.moves) % 2]
-
     def positions(self) -> Iterator[chess.Board]:
         board = chess.Board()
         yield board.copy()

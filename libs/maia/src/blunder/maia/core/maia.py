@@ -2,9 +2,10 @@ import math
 import random
 from collections import deque
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import batched, chain, islice
+from itertools import batched, chain
 from types import SimpleNamespace
 from typing import NamedTuple
+from uuid import UUID
 
 import chess
 import torch
@@ -25,11 +26,18 @@ class Input(NamedTuple):
     played: str | None
 
 
+class State(NamedTuple):
+    board: chess.Board
+    history: deque[torch.Tensor]
+    clocks: list[float]
+
+
 type Assessment = tuple[dict[str, float], MaiaFeature]
 
 
 class Maia:
     def __init__(self, model: str, batch: int) -> None:
+        torch.set_float32_matmul_precision("high")
         spec = resolve_model_spec(model)
         self.config = SimpleNamespace(
             **spec.config,
@@ -39,15 +47,18 @@ class Maia:
         self.model = load_model(self.config)
         self.indices = {uci: index for index, uci in enumerate(get_all_possible_moves())}
         self.batch = batch
+        self.states: dict[UUID, State] = {}
 
     def features(self, games: Sequence[GameRecord]) -> list[MaiaFeature]:
         """The features of every move played in the games."""
-        inputs = chain.from_iterable(islice(self._inputs(game), len(game.moves)) for game in games)
+        inputs = chain.from_iterable(self._inputs(game) for game in games)
         return [feature for _, feature in self._assess(inputs)]
 
     def play(self, games: Sequence[GameRecord]) -> list[tuple[MoveRecord, MaiaFeature]]:
         """Each game's next move, sampled from the policy and labelled fair, with the features of its position."""
-        assessments = self._assess(next(self._inputs(game, len(game.moves))) for game in games)
+        inputs = [self._advance(game) for game in games]
+        self.states = {game.id: self.states[game.id] for game in games}
+        assessments = self._assess(inputs)
         moves = []
 
         for game, (policy, feature) in zip(games, assessments, strict=True):
@@ -56,31 +67,47 @@ class Maia:
 
         return moves
 
-    def _inputs(self, game: GameRecord, start: int = 0) -> Iterator[Input]:
-        """The model input before each ply from `start` to the end, tokenising each board once."""
+    def _advance(self, game: GameRecord) -> Input:
+        state = self.states.get(game.id)
+        if state is None or len(state.board.move_stack) > len(game.moves):
+            board = chess.Board()
+            state = State(board, deque([tokenize_board(board)], maxlen=self.config.history), [game.control.base] * 2)
+            self.states[game.id] = state
+
+        for move in game.moves[len(state.board.move_stack) :]:
+            state.clocks[move.ply % 2] += game.control.increment - (move.time or 0)
+            state.board.push_uci(move.uci)
+            state.history.append(tokenize_board(state.board))
+
+        return self._input(game, state.board, state.history, state.clocks[len(game.moves) % 2], None)
+
+    def _inputs(self, game: GameRecord) -> Iterator[Input]:
+        """The model input before each ply, tokenising each board once."""
         board, history = chess.Board(), deque(maxlen=self.config.history)
-        white, black = game.elos.white, game.elos.black
 
-        for ply, clock in enumerate(game.clocks()):
-            if ply > start - self.config.history:
-                history.append(tokenize_board(board))
+        for move, clock in zip(game.moves, game.clocks(), strict=True):
+            history.append(tokenize_board(board))
+            yield self._input(game, board, history, clock, move.uci)
+            board.push_uci(move.uci)
 
-            played = game.moves[ply].uci if ply < len(game.moves) else None
-
-            if ply >= start:
-                tokens = get_historical_tokens(
-                    list(history),
-                    self.config,
-                    base=game.control.base,
-                    inc=game.control.increment,
-                    clk_left_before=clock,
-                    clk_ponder=0.0,
-                )
-                elos = (white, black) if board.turn else (black, white)
-                yield Input(tokens, board.turn, [move.uci() for move in board.legal_moves], elos, played)
-
-            if played:
-                board.push_uci(played)
+    def _input(
+        self,
+        game: GameRecord,
+        board: chess.Board,
+        history: deque[torch.Tensor],
+        clock: float,
+        played: str | None,
+    ) -> Input:
+        tokens = get_historical_tokens(
+            list(history),
+            self.config,
+            base=game.control.base,
+            inc=game.control.increment,
+            clk_left_before=clock,
+            clk_ponder=0.0,
+        )
+        elos = (game.elos.white, game.elos.black) if board.turn else (game.elos.black, game.elos.white)
+        return Input(tokens, board.turn, [move.uci() for move in board.legal_moves], elos, played)
 
     @torch.inference_mode()
     def _assess(self, inputs: Iterable[Input]) -> list[Assessment]:
