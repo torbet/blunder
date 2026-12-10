@@ -32,7 +32,7 @@ Start from [`storage/example/synthetic.yml`](../../storage/example/synthetic.yml
 | Key              | Meaning                                                                 |
 | ---------------- | ----------------------------------------------------------------------- |
 | `seed`           | seeds the moves                                                         |
-| `model`, `batch` | Maia model, and games played per wave                                   |
+| `model`, `batch` | Maia model, and games played concurrently                               |
 | `depth`          | Stockfish depth for cheaters                                            |
 | `elos`           | `mean`, `deviation` between games, `gap` between the two sides          |
 | `controls`       | time controls to pick from, each with `base` and `increment` in seconds |

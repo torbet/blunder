@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from itertools import batched
+from itertools import islice
 from typing import NamedTuple
 
 import chess
@@ -83,19 +83,25 @@ class Generator:
 
         with progress.Progress() as bars:
             task = bars.add_task("Generating", total=limit)
+            upcoming = iter(range(limit))
+            live = [self.start(index) for index in islice(upcoming, self.config.batch)]
 
             with self.stockfish.open():
-                for wave in batched(range(limit), self.config.batch):
-                    matches = [self.start(index) for index in wave]
+                while live:
+                    self.play(live)
+                    active: list[Match] = []
 
-                    while live := [match for match in matches if match.playing]:
-                        self.play(live)
+                    for match in live:
+                        if match.playing:
+                            active.append(match)
+                        else:
+                            match.game.result = match.result
+                            yield match.game
+                            bars.advance(task)
+                            if (index := next(upcoming, None)) is not None:
+                                active.append(self.start(index))
 
-                    for match in matches:
-                        match.game.result = match.result
-                        yield match.game
-
-                    bars.advance(task, len(matches))
+                    live = active
 
     def start(self, index: int) -> Match:
         """Games cycle through the outcomes, cheating sides draw a style, and play opens with part of a known line."""
