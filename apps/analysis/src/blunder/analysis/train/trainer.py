@@ -38,6 +38,7 @@ class Trainer:
 
     def fit(self) -> tuple[Manifest, dict[str, Tensor]]:
         config, games = self.config, self.splits["train"]
+        torch.set_float32_matmul_precision("high")
         torch.manual_seed(config.seed)
 
         model = Detector(config.model).to(DEVICE)
@@ -45,6 +46,8 @@ class Trainer:
         schedule = torch.optim.lr_scheduler.OneCycleLR(
             optimiser, max_lr=config.lr, total_steps=config.epochs * math.ceil(len(games) / config.batch), pct_start=0.1
         )
+        best: Metrics | None = None
+        weights: dict[str, Tensor] = {}
 
         for epoch in range(config.epochs):
             model.train()
@@ -58,8 +61,14 @@ class Trainer:
             val = self.evaluate(model, "val")
             print(f"Epoch {epoch + 1}/{config.epochs}: {val}")
 
-        manifest = Manifest(config=config, val=val, test=self.evaluate(model, "test"))
-        return manifest, model.state_dict()
+            if best is None or val.loss < best.loss:
+                best = val
+                weights = {name: tensor.detach().cpu().clone() for name, tensor in model.state_dict().items()}
+
+        model.load_state_dict(weights)
+        assert best is not None
+        manifest = Manifest(config=config, val=best, test=self.evaluate(model, "test"))
+        return manifest, weights
 
     @staticmethod
     def forward(model: Detector, batch: Sequence[Sample]) -> Outputs:
