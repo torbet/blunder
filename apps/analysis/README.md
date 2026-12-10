@@ -28,11 +28,11 @@ apps/analysis/
 ## Usage
 
 ```sh
-uv run analyse CONFIG INPUT OUTPUT
+uv run analyse CONFIG INPUT [OUTPUT]
 uv run sample INPUT OUTPUT [--limit N]
 ```
 
-- **`analyse`** streams records through the steps in the config and writes them out.
+- **`analyse`** streams records through the steps in the config and writes them out when `OUTPUT` is given.
 - **`sample`** picks `--limit` games per outcome (default 10,000) to balance the four classes.
 
 ## Configuration

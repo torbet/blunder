@@ -1,3 +1,4 @@
+from collections import deque
 from pathlib import Path
 
 import typer
@@ -9,10 +10,13 @@ from blunder.shared.core.records import Records
 
 
 def analyse() -> None:
-    def _command(config: Path, input: Path, output: Path) -> None:
+    def _command(config: Path, input: Path, output: Path | None = None) -> None:
         pipeline = Pipeline.build(PipelineConfig.load(config))
         records = pipeline.run(Records.load(input), total=Records.count(input))
-        Records.save(records, output)
+        if output is not None:
+            Records.save(records, output)
+        else:
+            deque(records, maxlen=0)
 
     typer.run(_command)
 
