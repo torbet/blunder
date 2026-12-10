@@ -17,10 +17,11 @@ apps/synthetic/
 ## Usage
 
 ```sh
-uv run generate CONFIG OUTPUT [--limit N]
+uv run generate CONFIG OUTPUT [--limit N] [--seed S]
 ```
 
 - `--limit` is the number of games (default 10,000).
+- `--seed` overrides `seed` in the config.
 - Run it from the repository root.
 - Pass the output through `analyse` to extract features.
 - Cheaters are named `maia+<style>` in each game's players.

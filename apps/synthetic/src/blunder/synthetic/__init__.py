@@ -8,8 +8,10 @@ from blunder.synthetic.core.generator import Generator
 
 
 def generate() -> None:
-    def _command(config: Path, output: Path, limit: int = 10_000) -> None:
-        generator = Generator(SyntheticConfig.load(config))
-        Records.save(generator.generate(limit), output)
+    def _command(config: Path, output: Path, limit: int = 10_000, seed: int | None = None) -> None:
+        loaded = SyntheticConfig.load(config)
+        if seed is not None:
+            loaded.seed = seed
+        Records.save(Generator(loaded).generate(limit), output)
 
     typer.run(_command)
