@@ -1,5 +1,5 @@
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from rich import print
 
@@ -13,13 +13,13 @@ class TrainStep(PipelineStep):
     def __init__(self, config: TrainConfig) -> None:
         self.trainer = Trainer(config)
 
-    @asynccontextmanager
-    async def open(self) -> AsyncGenerator[None]:
+    @contextmanager
+    def open(self) -> Generator[None]:
         yield
         # Training needs every chunk, so it starts once the pipeline has run to the end.
         manifest, weights = self.trainer.fit()
         print(f"Saved version {Registry.create().save(manifest, weights)}: {manifest.test}")
 
-    async def run(self, ctx: PipelineContext) -> None:
+    def run(self, ctx: PipelineContext) -> None:
         for game in ctx.games:
             self.trainer.add(game)

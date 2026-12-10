@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator
+from collections.abc import Iterator
 from itertools import chain, islice
 from pathlib import Path
 
@@ -13,7 +13,7 @@ class Sampler:
     def __init__(self, limit: int) -> None:
         self.limit = limit
 
-    async def sample(self, path: Path) -> AsyncGenerator[Record]:
+    def sample(self, path: Path) -> Iterator[Record]:
         selected = self._select(path)
 
         for index, record in enumerate(islice(Records.load(path), max(selected) + 1)):

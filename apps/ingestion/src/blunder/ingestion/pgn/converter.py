@@ -1,5 +1,5 @@
 import re
-from collections.abc import AsyncGenerator
+from collections.abc import Iterator
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
@@ -31,7 +31,7 @@ CONTROL = re.compile(r"\d+(\+\d+)?")
 
 
 class Converter:
-    async def convert(self, path: Path, limit: int | None = None) -> AsyncGenerator[GameRecord]:
+    def convert(self, path: Path, limit: int | None = None) -> Iterator[GameRecord]:
         with path.open() as f:
             games = islice(iter(lambda: chess.pgn.read_game(f), None), limit)
             for game in progress.track(games, total=limit or self.count(path), description="Converting"):

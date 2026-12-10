@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, Iterable, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import Generator, Iterable, Iterator, Sequence
+from contextlib import ExitStack, contextmanager
 from itertools import batched
 
 from rich import progress
@@ -37,12 +37,12 @@ class PipelineContext:
 
 
 class PipelineStep(ABC):
-    @asynccontextmanager
-    async def open(self) -> AsyncGenerator[None]:
+    @contextmanager
+    def open(self) -> Generator[None]:
         yield
 
     @abstractmethod
-    async def run(self, ctx: PipelineContext) -> None: ...
+    def run(self, ctx: PipelineContext) -> None: ...
 
 
 class Pipeline:
@@ -50,24 +50,23 @@ class Pipeline:
         self.config = config
         self.steps = steps
 
-    async def run(self, records: Iterable[Record], total: int | None = None) -> AsyncGenerator[Record]:
+    def run(self, records: Iterable[Record], total: int | None = None) -> Iterator[Record]:
         analysis = AnalysisRecord(config=self.config)
         yield analysis
 
-        async with AsyncExitStack() as stack:
+        with ExitStack() as stack:
             bars = stack.enter_context(progress.Progress())
             tasks = [bars.add_task(config.type.capitalize(), total=total) for config in self.config.steps]
 
             for step in self.steps:
-                await stack.enter_async_context(step.open())
+                stack.enter_context(step.open())
 
             for chunk in batched(records, self.config.chunk):
                 ctx = PipelineContext(analysis, chunk)
                 for task, step in zip(tasks, self.steps, strict=True):
-                    await step.run(ctx)
+                    step.run(ctx)
                     bars.advance(task, len(chunk))
-                for record in ctx.records:
-                    yield record
+                yield from ctx.records
 
     @classmethod
     def build(cls, config: PipelineConfig) -> Pipeline:

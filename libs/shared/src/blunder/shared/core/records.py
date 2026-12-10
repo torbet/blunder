@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterable, Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -71,9 +71,9 @@ class Records:
                 yield cls.adapter.validate_json(line)
 
     @staticmethod
-    async def save(records: AsyncIterable[Record], path: Path) -> None:
+    def save(records: Iterable[Record], path: Path) -> None:
         with path.open("w") as f:
-            async for record in records:
+            for record in records:
                 f.write(record.model_dump_json() + "\n")
 
     @staticmethod

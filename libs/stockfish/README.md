@@ -16,9 +16,9 @@ libs/stockfish/
 ```python
 stockfish = Stockfish(depth=10)
 
-async with stockfish.open():
-    features = await stockfish.features(games)
-    regrets = await stockfish.regret(boards, moves)
+with stockfish.open():
+    features = stockfish.features(games)
+    regrets = stockfish.regret(boards, moves)
 ```
 
 - **`open()`** starts one engine per CPU core and stops them on exit.

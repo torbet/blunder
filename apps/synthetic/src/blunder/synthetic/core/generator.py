@@ -1,7 +1,7 @@
 import math
 import random
 from collections import deque
-from collections.abc import AsyncGenerator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import batched
@@ -78,18 +78,18 @@ class Generator:
         self.stockfish = Stockfish(config.depth)
         self.openings = Openings()
 
-    async def generate(self, limit: int) -> AsyncGenerator[GameRecord]:
+    def generate(self, limit: int) -> Iterator[GameRecord]:
         random.seed(self.config.seed)
 
         with progress.Progress() as bars:
             task = bars.add_task("Generating", total=limit)
 
-            async with self.stockfish.open():
+            with self.stockfish.open():
                 for wave in batched(range(limit), self.config.batch):
                     matches = [self.start(index) for index in wave]
 
                     while live := [match for match in matches if match.playing]:
-                        await self.play(live)
+                        self.play(live)
 
                     for match in matches:
                         match.game.result = match.result
@@ -126,19 +126,19 @@ class Generator:
     def rate(self, elo: float) -> int:
         return round(random.gauss(elo, self.config.elos.gap))
 
-    async def play(self, matches: list[Match]) -> None:
+    def play(self, matches: list[Match]) -> None:
         moves = self.maia.play([match.game for match in matches])
         turns = [self.turn(match, move, feature) for match, (move, feature) in zip(matches, moves, strict=True)]
-        await self.cheat(turns)
+        self.cheat(turns)
 
         for match, move, feature, _ in turns:
             move.time = self.humanise(feature.ponder, match.speeds[move.ply % 2], match.clock)
             match.push(move)
 
-    async def cheat(self, turns: list[Turn]) -> None:
+    def cheat(self, turns: list[Turn]) -> None:
         """Swap in the engine's move wherever a cheater's style calls for it."""
         cheats = [turn for turn in turns if turn.style and (turn.feature.entropy or 0.0) >= turn.style.entropy]
-        regrets = await self.stockfish.regret([t.match.board for t in cheats], [t.move for t in cheats])
+        regrets = self.stockfish.regret([t.match.board for t in cheats], [t.move for t in cheats])
 
         for turn, regret in zip(cheats, regrets, strict=True):
             if regret.best != turn.move.uci and turn.style and regret.loss >= turn.style.regret:

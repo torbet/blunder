@@ -1,5 +1,5 @@
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from blunder.analysis.core.pipeline import PipelineContext, PipelineStep
 from blunder.shared.analysis.stockfish import StockfishConfig
@@ -10,10 +10,10 @@ class StockfishStep(PipelineStep):
     def __init__(self, config: StockfishConfig) -> None:
         self.stockfish = Stockfish(config.depth)
 
-    @asynccontextmanager
-    async def open(self) -> AsyncGenerator[None]:
-        async with self.stockfish.open():
+    @contextmanager
+    def open(self) -> Generator[None]:
+        with self.stockfish.open():
             yield
 
-    async def run(self, ctx: PipelineContext) -> None:
-        ctx.merge(await self.stockfish.features(ctx.games))
+    def run(self, ctx: PipelineContext) -> None:
+        ctx.merge(self.stockfish.features(ctx.games))

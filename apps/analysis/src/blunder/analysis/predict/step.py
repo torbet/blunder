@@ -15,7 +15,7 @@ class PredictStep(PipelineStep):
         self.model.eval()
 
     @torch.inference_mode()
-    async def run(self, ctx: PipelineContext) -> None:
+    def run(self, ctx: PipelineContext) -> None:
         games = ctx.games
         moves, outcomes = self.model([Detector.encode(game) for game in games])
         cheating = moves.sigmoid().split([len(game.moves) for game in games])
